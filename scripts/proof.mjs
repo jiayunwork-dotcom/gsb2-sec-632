@@ -1,24 +1,32 @@
-import { readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+// 列出最近一次发布直接用到的文案（产物名 file、来源 source、文案名 key）。
+// 数据来自发布时写入的清单，不再依赖 sourcemap。
+import { existsSync, readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
+import { MANIFEST_FILE } from './release.mjs'
 
 export function proof() {
-  const results = []
-  const page = readFileSync('index.html', 'utf8')
-  for (const hit of page.matchAll(/%(VITE_\w+)%/g)) {
-    results.push({ file: 'index.html', source: 'index.html', key: hit[1] })
+  if (!existsSync(MANIFEST_FILE)) {
+    throw new Error('还没有发布记录，请先执行 npm run build')
   }
-  for (const file of readdirSync('dist', { recursive: true }).filter(name => name.endsWith('.js'))) {
-    const map = JSON.parse(readFileSync(join('dist', `${file}.map`), 'utf8'))
-    map.sources.forEach((source, index) => {
-      if (!source.includes('src/')) return
-      const text = map.sourcesContent[index]
-      for (const hit of text.matchAll(/import\.meta\.env\.(VITE_\w+)/g)) {
-        results.push({ file, source: source.slice(source.lastIndexOf('src/')), key: hit[1] })
-      }
-    })
+  const manifest = JSON.parse(readFileSync(MANIFEST_FILE, 'utf8'))
+  const seen = new Set()
+  const rows = []
+  for (const row of manifest.entries) {
+    const sig = `${row.file}\u0000${row.source}\u0000${row.key}`
+    if (seen.has(sig)) continue
+    seen.add(sig)
+    rows.push({ file: row.file, source: row.source, key: row.key })
   }
-  return results
+  rows.sort((a, b) =>
+    a.file === b.file
+      ? a.source === b.source
+        ? a.key.localeCompare(b.key)
+        : a.source.localeCompare(b.source)
+      : a.file.localeCompare(b.file),
+  )
+  return rows
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) console.log(JSON.stringify(proof()))
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  console.log(JSON.stringify(proof()))
+}

@@ -8,7 +8,7 @@
     "dev": "vite",
     "proof": "node scripts/proof.mjs",
     "notify": "node scripts/notify.mjs",
-    "test": "node --test"
+    "test": "node --test --test-concurrency=1 \"test/*.test.js\""
   },
   "devDependencies": {"vite": "8.4.2"}
 }
